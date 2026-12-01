@@ -224,7 +224,11 @@ class Track:
         type = element.get("TrackType")  # @ReservedAssignment
         number = element.get("TrackNumber", 0)
         name = element.get("Name")
-        language = element.get("Language")
+        # the Matroska spec itself declares "eng" as this element's default (see Language in
+        # specs/matroska.xml) - muxers are permitted to omit it entirely for English tracks to
+        # save space, which is valid, spec-compliant output, not malformed input. Without this
+        # default, such a track is silently reported as having no language at all.
+        language = element.get("Language", "eng")
         enabled = bool(element.get("FlagEnabled", 1))
         default = bool(element.get("FlagDefault", 1))
         forced = bool(element.get("FlagForced", 0))
