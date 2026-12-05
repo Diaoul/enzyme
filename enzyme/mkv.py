@@ -201,11 +201,14 @@ class Track:
         lacing=None,  # @ReservedAssignment
         codec_id=None,
         codec_name=None,
+        language_ietf=None,
     ):
         self.type = type
         self.number = number
         self.name = name
         self.language = language
+        # LanguageBCP47 takes precedence over the legacy Language element when present.
+        self.language_ietf = language_ietf
         self.enabled = enabled
         self.default = default
         self.forced = forced
@@ -224,7 +227,13 @@ class Track:
         type = element.get("TrackType")  # @ReservedAssignment
         number = element.get("TrackNumber", 0)
         name = element.get("Name")
-        language = element.get("Language")
+        # the Matroska spec itself declares "eng" as this element's default (see Language in
+        # specs/matroska.xml) - muxers are permitted to omit it entirely for English tracks to
+        # save space, which is valid, spec-compliant output, not malformed input. Without this
+        # default, such a track is silently reported as having no language at all.
+        language = element.get("Language", "eng")
+        # LanguageBCP47 (minver 4) is newer and takes precedence over Language when present.
+        language_ietf = element.get("LanguageBCP47")
         enabled = bool(element.get("FlagEnabled", 1))
         default = bool(element.get("FlagDefault", 1))
         forced = bool(element.get("FlagForced", 0))
@@ -236,6 +245,7 @@ class Track:
             number=number,
             name=name,
             language=language,
+            language_ietf=language_ietf,
             enabled=enabled,
             default=default,
             forced=forced,
