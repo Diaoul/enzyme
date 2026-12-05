@@ -1,5 +1,6 @@
 from datetime import timedelta, datetime
-from enzyme.mkv import MKV, VIDEO_TRACK, AUDIO_TRACK, SUBTITLE_TRACK
+from enzyme.mkv import MKV, Track, VIDEO_TRACK, AUDIO_TRACK, SUBTITLE_TRACK
+from enzyme.parsers.ebml.core import Element, MasterElement, STRING
 import io
 import os.path
 import requests
@@ -213,7 +214,9 @@ def test_test3(data_files):
     assert mkv.audio_tracks[0].type == AUDIO_TRACK
     assert mkv.audio_tracks[0].number == 2
     assert mkv.audio_tracks[0].name is None
-    assert mkv.audio_tracks[0].language is None
+    # the Language element is omitted here; the Matroska spec default for an omitted
+    # Language element is "eng", which enzyme now honors (see mkv.py Track.fromelement).
+    assert mkv.audio_tracks[0].language == "eng"
     assert mkv.audio_tracks[0].enabled == True
     assert mkv.audio_tracks[0].default == True
     assert mkv.audio_tracks[0].forced == False
@@ -300,7 +303,8 @@ def test_test5(data_files):
     assert mkv.audio_tracks[1].type == AUDIO_TRACK
     assert mkv.audio_tracks[1].number == 10
     assert mkv.audio_tracks[1].name == "Commentary"
-    assert mkv.audio_tracks[1].language is None
+    # same as above: omitted Language element defaults to "eng" per spec.
+    assert mkv.audio_tracks[1].language == "eng"
     assert mkv.audio_tracks[1].enabled == True
     assert mkv.audio_tracks[1].default == False
     assert mkv.audio_tracks[1].forced == False
@@ -316,7 +320,8 @@ def test_test5(data_files):
     assert mkv.subtitle_tracks[0].type == SUBTITLE_TRACK
     assert mkv.subtitle_tracks[0].number == 3
     assert mkv.subtitle_tracks[0].name is None
-    assert mkv.subtitle_tracks[0].language is None
+    # same as above: omitted Language element defaults to "eng" per spec.
+    assert mkv.subtitle_tracks[0].language == "eng"
     assert mkv.subtitle_tracks[0].enabled == True
     assert mkv.subtitle_tracks[0].default == True
     assert mkv.subtitle_tracks[0].forced == False
@@ -644,3 +649,28 @@ def test_test8(data_files):
         == "Matroska Validation File 8, audio missing between timecodes 6.019s and 6.360s"
     )
     assert mkv.tags[0].simpletags[2].binary is None
+
+
+def _track_element(**children):
+    """Build a minimal Tracks-entry MasterElement with the given string children, for
+    exercising Track.fromelement without needing a real mkv sample file."""
+    data = [Element(type=STRING, name=name, data=value) for name, value in children.items()]
+    return MasterElement(name="TrackEntry", data=data)
+
+
+def test_track_language_default_eng_when_omitted():
+    track = Track.fromelement(_track_element())
+    assert track.language == "eng"
+    assert track.language_ietf is None
+
+
+def test_track_language_bcp47_takes_precedence():
+    track = Track.fromelement(_track_element(Language="fre", LanguageBCP47="pt-BR"))
+    assert track.language == "fre"
+    assert track.language_ietf == "pt-BR"
+
+
+def test_track_language_bcp47_absent_falls_back_to_language():
+    track = Track.fromelement(_track_element(Language="fre"))
+    assert track.language == "fre"
+    assert track.language_ietf is None
